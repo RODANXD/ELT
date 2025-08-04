@@ -8,7 +8,7 @@ from rich.console import Console
 from rich import print as rprint
 import streamlit as st
 from .progress_state import update_progress
-# from .airport_distance_calculator import calculate_airport_distance_with_ai
+from .airport_distance_calculator import calculate_airport_distance_with_ai
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
 
@@ -19,18 +19,15 @@ def find_emission_ids(mappings, activity_subcat, activity_subcat_df, activity_em
     activity_sub_cat_id = lookup_value(activity_subcat_df, 'ActivitySubcategoryName', activity_subcat, 'ActivitySubcategoryID')
     iso2_code = lookup_value(country_df, 'CountryName', country, 'ISO2Code')
     
-    # Define transformation suffixes based on calc_method
-    valid_transformations = ['Distance', 'Fuel', 'Electricity', 'Heating', 'Days'] if calc_method == 'Consumption-based' else ['Currency']
-    
-    # Find the first matching transformation
+    # Find the transformation type from mappings
     transformation = None
-    amount_key = 'ConsumptionAmount' 
+    amount_key = 'ConsumptionAmount'
+    
+    # Check for distance calculation type
     for key, mapping_info in mappings.items():
-        if amount_key in key:
-            trans = mapping_info.get('consumption_type', '').lower()
-            print(trans, '=', [x.lower() for x in valid_transformations])
-            if trans in [x.lower() for x in valid_transformations]:
-                transformation = trans
+        if amount_key in key and mapping_info.get('consumption_type') == 'Distance':
+            if mapping_info.get('origin_column') and mapping_info.get('destination_column'):
+                transformation = 'Distance'
                 break
 
     if not transformation:
@@ -173,11 +170,23 @@ def generate_fact(mappings: dict, source_df: pd.DataFrame, dest_df: pd.DataFrame
         new_row['UnitID'] = unit_id
         new_row['EmissionFactorID'] = emission_factor_id
         # Handle ConsumptionAmount with special logic for air travel distances
-        new_row['ConsumptionAmount'] =(
-            source_row.get(mappings.get('ConsumptionAmount',{}).get('source_column'),0)
-            if calc_method == 'Consumption-based'
-            else None
-        )
+        if calc_method == 'Consumption-based' and mappings.get('ConsumptionAmount',{}).get('consumption_type') == 'Distance':
+            origin = source_row.get(mappings.get('ConsumptionAmount',{}).get('origin_column'))
+            destination = source_row.get(mappings.get('ConsumptionAmount',{}).get('destination_column'))
+            
+            if origin and destination:
+                if origin.strip().upper() == destination.strip().upper():
+                    distance = 0.0
+                else:
+                    distance = calculate_airport_distance_with_ai(origin, destination)
+                new_row['ConsumptionAmount'] = distance
+
+        else:
+            new_row['ConsumptionAmount'] = (
+                source_row.get(mappings.get('ConsumptionAmount',{}).get('source_column'),0)
+                if calc_method == 'Consumption-based'
+                else None
+            )
 
         new_row['DateKey'] = get_date_key(date_df, mappings.get('DateKey', {}).get('source_column'), reporting_year, source_row.get(mappings.get('DateKey', {}).get('source_column')))
 

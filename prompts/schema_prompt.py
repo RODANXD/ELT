@@ -1,4 +1,3 @@
-
 import pandas as pd
 import logging
 import numpy as np
@@ -74,17 +73,16 @@ def build_prompt(source_columns, dest_schema, source_table_name,calc_method, act
                       }
                       """
 
-    mapping_note = """
+# Replace the existing mapping_note with this version:
+    mapping_note = f"""
                     c) company, country, activitycategory, activitysubcategory these are mapped now
                       for other fact columns try to map rest best suitable source column
 
                     condition: we have 2 calculation types: consumption or expense based
-                    this time it is = {}
+                    this time it is = {calc_method}
 
-                    
-                                        
-                   NOTE: Incase of other ids INTELLINGENT SEMANTIC MAPPING BASED ON BUSINESS UNDERSTANDING IS REQUIRED HERE
-                   for example  sourceproviderid can match to expenseaccountname  
+                    NOTE: Incase of other ids INTELLIGENT SEMANTIC MAPPING BASED ON BUSINESS UNDERSTANDING IS REQUIRED HERE
+                    for example  sourceproviderid can match to expenseaccountname  
                                 unit can match to unitid etc
                   
                     In both cases we have to direct map 'PaidAmount' 
@@ -93,40 +91,52 @@ def build_prompt(source_columns, dest_schema, source_table_name,calc_method, act
                       "ConsumptionAmount": {{
                           "source_column": "<TickectPrice> or null",
                           "consumption_type": "Currency",
-                          "transformation": 'null',          
+                          "transformation": "null",          
                           "relation": "null"
                       }}
 
-                    Incase of consumption based - fact column  'ConsumptionAmount' need to be mapped properly
+                    Incase of consumption based - fact column 'ConsumptionAmount' need to be mapped properly
                     add type among these ['Distance','Energy','Fuel','Heating','Electricity','Days']'   
-                    Condition : here activity category = {} and activity sub category = {}
-                     
+                    Condition : here activity category = {activity_cat} and activity sub category = {activity_sub_cat}
 
                     example 1:
                       "ConsumptionAmount": {{
                           "source_column": "HotelStays/ null",
                           "consumption_type": "Days",
-                          "transformation": '<logic if there is no  src column to find date `from` and `to`> ',          
+                          "transformation": "<logic if there is no  src column to find date `from` and `to`>",          
                           "relation": "null"
                       }}
                     example 2:
                        "ConsumptionAmount": {{
                           "source_column": "MileageDistance",
                           "consumption_type": "Distance",
-                          "transformation": '<logic - if there is no src column to find distance `departure column` and `arrival column`>',          
+                          "transformation": "<logic - if there is no src column to find distance `departure column` and `arrival column`>",          
                           "relation": "null"
                       }}
-                      
-                    
 
-                  similarly understand and map energy , fuel , heating , electricity  
-                    """.format(calc_method , activity_cat , activity_sub_cat)
+                    similarly understand and map energy , fuel , heating , electricity  
+
+                    Special handling for Air Travel distances:
+                    If the activity involves air travel, map ConsumptionAmount like this:
+                    
+                    "ConsumptionAmount": {{
+                    "source_column": null,
+                    "origin_column": "origin",
+                    "destination_column": "destination", 
+                    "consumption_type": "Distance",
+                    "transformation": "calculate distance between airports using GPT (if origin == destination, return 0)",
+                    "relation": null
+                }}
+
+                    
+                    The origin and destination columns should contain IATA airport codes
+                    (e.g., CDG for Paris Charles de Gaulle, HND for Tokyo Haneda)
+                    """
+
 
     null_mapping_note = """
                         d) if no matching mapping, map fact columns to null and all other values to null
                         """
-
-    # ...existing code...
 
     output_instruction = """
         Output Instructions:
@@ -148,7 +158,6 @@ def build_prompt(source_columns, dest_schema, source_table_name,calc_method, act
         }
         ```
         """
-# ...existing code...
     # Step 4: Final Prompt
     prompt = f"""System: You are an expert data-mapping assistant for environmental ETL. You will be given the destination schema and a source sheet. Your job is to output only the required JSON mapping between the source sheet and destination schema fields.
 
